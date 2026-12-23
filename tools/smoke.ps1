@@ -1,5 +1,7 @@
 # CI only: types into the focused KeyPulse window, checks the count, takes screenshots.
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+trap { Write-Host "::error::line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"; exit 1 }
+if (-not (Test-Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize)) { New-Item -Force HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize | Out-Null }
 $data = "$env:APPDATA\KeyPulse\data.json"
 New-Item -ItemType Directory -Force shots | Out-Null
 function Run($exe, $name, $light) {
