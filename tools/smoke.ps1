@@ -24,7 +24,7 @@ function Run($exe, $name, $light) {
 $env:SLINT_BACKEND = "winit-software"
 # the released version first, to reproduce the reported bug
 gh release download v0.1.3 -p KeyPulse-Setup.exe -D old
-Start-Process old\KeyPulse-Setup.exe "/VERYSILENT" -Wait
+(Start-Process old\KeyPulse-Setup.exe "/VERYSILENT" -PassThru).WaitForExit()  # -Wait would also wait for the launched app
 Run "$env:LOCALAPPDATA\Programs\KeyPulse\keypulse.exe" "old" 1
 Run "$PWD\target\release\keypulse.exe" "new-light" 1
 Run "$PWD\target\release\keypulse.exe" "new-dark" 0
