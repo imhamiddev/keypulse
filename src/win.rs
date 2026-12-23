@@ -69,7 +69,13 @@ pub fn foreground_app() -> Option<String> {
         })
     }
 }
+static MUTEX: AtomicU64 = AtomicU64::new(0);
+pub fn release_mutex() { unsafe { CloseHandle(MUTEX.swap(0, Relaxed) as usize as HANDLE); } }
 pub fn already_running() -> bool {
     let name: Vec<u16> = "KeyPulseMutex\0".encode_utf16().collect();
-    unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()); GetLastError() == ERROR_ALREADY_EXISTS }
+    unsafe {
+        let handle = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+        MUTEX.store(handle as usize as u64, Relaxed);
+        GetLastError() == ERROR_ALREADY_EXISTS
+    }
 }

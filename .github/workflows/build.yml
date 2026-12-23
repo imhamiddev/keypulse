@@ -4,6 +4,7 @@ permissions: { contents: write }
 jobs:
   windows:
     runs-on: windows-latest
+    env: { KEYPULSE_VERSION: "0.1.${{ github.run_number }}" }
     steps:
       - name: Checkout
         run: git clone --depth 1 "https://github.com/${{ github.repository }}.git" .
@@ -17,6 +18,9 @@ jobs:
             Write-Host ("::error::" + $t.Replace('%','%25').Replace("`r",'').Replace("`n",'%0A'))
             exit 1
           }
+      - name: No Visual C++ runtime needed
+        shell: pwsh
+        run: if (Select-String -Path target\release\keypulse.exe -Pattern 'VCRUNTIME140' -Quiet) { Write-Host "::error::exe still needs VCRUNTIME140.dll"; exit 1 }
       - name: Installer
         shell: pwsh
         run: |

@@ -9,6 +9,8 @@ DisableWelcomePage=no
 WizardStyle=modern dynamic
 WizardImageFile=..\assets\wizard.bmp
 WizardSmallImageFile=..\assets\small.bmp
+WizardImageFileDynamicDark=..\assets\wizard.bmp
+WizardSmallImageFileDynamicDark=..\assets\small.bmp
 SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\keypulse.exe
 AppMutex=KeyPulseMutex
@@ -21,8 +23,9 @@ WelcomeLabel2=KeyPulse counts your clicks, key presses, PC-on time and app time.
 [Files]
 Source: "..\target\release\keypulse.exe"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
-Name: "{autoprograms}\KeyPulse"; Filename: "{app}\keypulse.exe"
+Name: "{autoprograms}\KeyPulse"; Filename: "{app}\keypulse.exe"; AppUserModelID: "KeyPulse"
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "KeyPulse"; ValueData: """{app}\keypulse.exe"" --background"; Flags: uninsdeletevalue
 [Run]
 Filename: "{app}\keypulse.exe"; Description: "Start KeyPulse now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\keypulse.exe"; Flags: nowait skipifnotsilent

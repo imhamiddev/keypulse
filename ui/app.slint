@@ -14,7 +14,9 @@ component Table inherits VerticalLayout {
     Text { text: r.value; } } }
 }
 export component App inherits Window {
-  title: "KeyPulse"; preferred-width: 760px; preferred-height: 600px; background: Palette.background;
+  title: "KeyPulse " + version;
+  in property <string> version; in property <string> update-text; in property <bool> updating;
+  callback install(); preferred-width: 760px; preferred-height: 600px; background: Palette.background;
   in-out property <int> period; in-out property <int> calendar;
   in-out property <string> from; in-out property <string> to;
   in property <string> range; in property <string> left; in property <string> right;
@@ -23,6 +25,10 @@ export component App inherits Window {
   callback refresh();
   VerticalBox {
     spacing: 10px;
+    if update-text != "": HorizontalBox { padding: 0;
+      Text { text: update-text; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+      Button { text: updating ? "Updating..." : "Download and install"; enabled: !updating; clicked => { install(); } }
+    }
     HorizontalBox { padding: 0;
       ComboBox { model: ["Today","Last week","Last month","Last 90 days","Last 365 days","Custom"];
         current-index <=> period; selected => { refresh(); } }

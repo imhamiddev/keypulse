@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod cal;
+mod update;
 mod win;
 use chrono::{Datelike, Duration, Local, NaiveDate, Timelike};
 use serde::{Deserialize, Serialize};
@@ -105,6 +106,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = App::new()?;
     ui.set_calendar(store.borrow().jalali as i32);
     win::start_hooks();
+    ui.set_version(update::VERSION.into());
+    let (tx, rx) = std::sync::mpsc::channel();
+    update::watch(tx.clone());
+    let pending: Rc<RefCell<Option<update::Release>>> = Rc::default();
+    let (weak, next, sender) = (ui.as_weak(), pending.clone(), tx);
+    ui.on_install(move || {
+        let (Some(ui), Some(r)) = (weak.upgrade(), next.borrow().clone()) else { return };
+        ui.set_updating(true);
+        ui.set_update_text(format!("Downloading version {}...", r.version).into());
+        update::download(r, sender.clone());
+    });
 
     let (weak, s) = (ui.as_weak(), store.clone());
     ui.on_refresh(move || if let Some(ui) = weak.upgrade() {
@@ -135,6 +147,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         while let Ok(e) = MenuEvent::receiver().try_recv() {
             if e.id == *open.id() { wanted = true; }
             if e.id == *quit.id() { let _ = slint::quit_event_loop(); }
+        }
+        wanted |= update::OPEN.swap(false, Relaxed);
+        while let Ok(msg) = rx.try_recv() {
+            match msg {
+                update::Msg::Found(r) => if !ui.get_updating() {
+                    if pending.borrow().as_ref().map(|p| &p.version) != Some(&r.version) { update::notify(&r.version); }
+                    ui.set_update_text(format!("Version {} is available.", r.version).into());
+                    *pending.borrow_mut() = Some(r);
+                },
+                update::Msg::Ready(setup) => {
+                    s.borrow().save(&p);
+                    win::release_mutex(); // otherwise the silent installer aborts
+                    match std::process::Command::new(setup).args(["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]).spawn() {
+                        Ok(_) => { let _ = slint::quit_event_loop(); }
+                        Err(e) => { ui.set_updating(false); ui.set_update_text(format!("Update failed: {e}").into()); }
+                    }
+                }
+                update::Msg::Failed(e) => { ui.set_updating(false); ui.set_update_text(format!("Update failed: {e}").into()); }
+            }
         }
         if wanted { let _ = ui.show(); ui.window().set_minimized(false); }
         n += 1;
