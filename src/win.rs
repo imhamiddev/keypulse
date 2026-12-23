@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use windows_sys::Win32::{Foundation::*, System::{StationsAndDesktops::*, Threading::*}, UI::WindowsAndMessaging::*};
+use windows_sys::Win32::{Foundation::*, System::{StationsAndDesktops::*, Threading::*}, UI::{Input::*, WindowsAndMessaging::*}};
 pub static LEFT: AtomicU64 = AtomicU64::new(0);
 pub static RIGHT: AtomicU64 = AtomicU64::new(0);
 pub static WHEEL: AtomicU64 = AtomicU64::new(0);
@@ -36,6 +36,12 @@ unsafe extern "system" fn mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         }
     }
     CallNextHookEx(std::ptr::null_mut(), code, w, l)
+}
+/// winit subscribes to raw keyboard input, and Windows then skips our low-level
+/// keyboard hook while a KeyPulse window is focused. Unsubscribe.
+pub fn drop_raw_input() {
+    let device = RAWINPUTDEVICE { usUsagePage: 1, usUsage: 6, dwFlags: RIDEV_REMOVE, hwndTarget: std::ptr::null_mut() };
+    unsafe { RegisterRawInputDevices(&device, 1, std::mem::size_of::<RAWINPUTDEVICE>() as u32) };
 }
 pub fn start_hooks() {
     std::thread::spawn(|| unsafe {

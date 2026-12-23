@@ -1,51 +1,109 @@
-import { ComboBox, LineEdit, Button, ListView, Palette, HorizontalBox, VerticalBox } from "std-widgets.slint";
-export struct Row { name: string, value: string }
-component Card inherits Rectangle {
-  in property <string> label; in property <string> value;
-  background: Palette.alternate-background; border-radius: 8px; height: 72px; horizontal-stretch: 1;
-  VerticalBox { Text { text: label; opacity: 0.7; } Text { text: value; font-size: 20px; font-weight: 700; } }
+import { LineEdit, Button, ListView, Palette } from "std-widgets.slint";
+import "fonts/Inter-Regular.ttf";
+import "fonts/Inter-SemiBold.ttf";
+import "fonts/Inter-Bold.ttf";
+export struct Row { name: string, value: string, share: float }
+global T {
+  out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+  out property <color> bg: dark ? #14151c : #f2f3f8;
+  out property <color> card: dark ? #1e202a : #ffffff;
+  out property <color> line: dark ? #2e3140 : #e2e4ee;
+  out property <color> text: dark ? #f1f2f8 : #171a2b;
+  out property <color> muted: dark ? #9ba0b8 : #62677e;
+  out property <color> accent: dark ? #8f92ff : #4b4fd1;
+  out property <color> on-accent: dark ? #14151c : #ffffff;
 }
-component Table inherits VerticalLayout {
+component Label inherits Text { color: T.text; font-size: 13px; vertical-alignment: center; }
+component Panel inherits Rectangle { background: T.card; border-radius: 14px; border-width: 1px; border-color: T.line; }
+component Stat inherits Panel {
+  in property <string> label; in property <image> icon; in property <int> target;
+  property <float> shown: target;
+  animate shown { duration: 700ms; easing: ease-out; }
+  ta := TouchArea {}
+  border-color: ta.has-hover ? T.accent : T.line;
+  animate border-color { duration: 180ms; }
+  height: 118px; horizontal-stretch: 1;
+  Image { x: 14px; y: ta.has-hover ? 11px : 15px; width: 22px; height: 22px; source: icon; colorize: T.accent;
+    animate y { duration: 180ms; easing: ease-out; } }
+  Label { x: 14px; y: 48px; text: round(shown); font-size: 28px; font-weight: 700; }
+  Label { x: 14px; y: 88px; text: label; color: T.muted; }
+}
+component Tabs inherits Panel {
+  in property <[string]> model; in-out property <int> current; callback changed();
+  property <length> w: (self.width - 8px) / model.length;
+  height: 40px; border-radius: 11px;
+  Rectangle { x: 4px + current * root.w; y: 4px; width: root.w; height: 32px; border-radius: 8px; background: T.accent;
+    animate x { duration: 280ms; easing: ease-in-out; } }
+  for name[i] in model: TouchArea {
+    x: 4px + i * root.w; width: root.w; mouse-cursor: pointer;
+    clicked => { root.current = i; root.changed(); }
+    Label { width: 100%; height: 100%; horizontal-alignment: center; text: name; font-weight: 600;
+      color: i == root.current ? T.on-accent : parent.has-hover ? T.text : T.muted;
+      animate color { duration: 200ms; } }
+  }
+}
+component Table inherits Panel {
   in property <string> title; in property <[Row]> rows;
-  spacing: 6px; horizontal-stretch: 1;
-  Text { text: title; font-weight: 700; }
-  ListView { for r in rows: HorizontalBox {
-    Text { text: r.name; overflow: elide; horizontal-stretch: 1; }
-    Text { text: r.value; } } }
+  horizontal-stretch: 1;
+  VerticalLayout { padding: 12px; spacing: 8px;
+    Label { text: title; font-size: 15px; font-weight: 600; }
+    if rows.length == 0: Label { text: "Nothing recorded in this period yet."; color: T.muted; wrap: word-wrap; }
+    ListView { for r in rows: Rectangle {
+      height: 42px; border-radius: 8px;
+      ta := TouchArea {}
+      background: ta.has-hover ? T.accent.with-alpha(0.1) : transparent;
+      animate background { duration: 150ms; }
+      Label { x: 8px; y: 6px; width: parent.width - val.width - 28px; text: r.name; overflow: elide; }
+      val := Label { x: parent.width - self.width - 12px; y: 6px; text: r.value; color: T.muted; }
+      Rectangle { x: 8px; y: 31px; height: 4px; border-radius: 2px; background: T.accent;
+        width: (parent.width - 20px) * r.share; animate width { duration: 500ms; easing: ease-out; } }
+    } }
+  }
 }
 export component App inherits Window {
-  title: "KeyPulse " + version;
+  title: "KeyPulse " + version; preferred-width: 880px; preferred-height: 640px; min-width: 760px; min-height: 560px;
+  background: T.bg; default-font-family: "Inter";
+  in-out property <int> period; in-out property <string> from; in-out property <string> to;
   in property <string> version; in property <string> update-text; in property <bool> updating;
-  callback install(); preferred-width: 760px; preferred-height: 600px; background: Palette.background;
-  in-out property <int> period; in-out property <int> calendar;
-  in-out property <string> from; in-out property <string> to;
-  in property <string> range; in property <string> left; in property <string> right;
-  in property <string> scroll; in property <string> keys; in property <string> on-time;
+  in property <string> range; in property <string> on-time;
+  in property <int> left; in property <int> right; in property <int> scroll; in property <int> keys;
   in property <[Row]> apps; in property <[Row]> days;
-  callback refresh();
-  VerticalBox {
-    spacing: 10px;
-    if update-text != "": HorizontalBox { padding: 0;
-      Text { text: update-text; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
-      Button { text: updating ? "Updating..." : "Download and install"; enabled: !updating; clicked => { install(); } }
+  callback refresh(); callback install();
+  VerticalLayout { padding: 18px; spacing: 12px;
+    Rectangle { height: update-text == "" ? 0px : 46px; clip: true; border-radius: 12px; background: T.accent.with-alpha(0.14);
+      animate height { duration: 300ms; easing: ease-out; }
+      HorizontalLayout { padding: 7px; padding-left: 14px; spacing: 10px;
+        Image { source: @image-url("icons/download.svg"); width: 18px; colorize: T.accent; }
+        Label { text: update-text; horizontal-stretch: 1; overflow: elide; }
+        Button { text: updating ? "Updating..." : "Download and install"; enabled: !updating; primary: true; clicked => { install(); } }
+      }
     }
-    HorizontalBox { padding: 0;
-      ComboBox { model: ["Today","Last week","Last month","Last 90 days","Last 365 days","Custom"];
-        current-index <=> period; selected => { refresh(); } }
-      ComboBox { model: ["Gregorian","Jalali"]; current-index <=> calendar; selected => { refresh(); } }
+    HorizontalLayout {
+      Label { text: "KeyPulse"; font-size: 22px; font-weight: 700; horizontal-stretch: 1; }
+      Label { text: range; color: T.muted; }
     }
-    if period == 5: HorizontalBox { padding: 0;
-      LineEdit { placeholder-text: "From YYYY-MM-DD"; text <=> from; }
-      LineEdit { placeholder-text: "To (empty = same day)"; text <=> to; }
-      Button { text: "Show"; clicked => { refresh(); } }
+    Tabs { model: ["Today", "Last week", "Last month", "90 days", "1 year", "Custom"]; current <=> period; changed => { refresh(); } }
+    Rectangle { height: period == 5 ? 36px : 0px; clip: true; animate height { duration: 250ms; easing: ease-out; }
+      HorizontalLayout { spacing: 8px;
+        LineEdit { placeholder-text: "From, e.g. 1405-10-01"; text <=> from; accepted => { refresh(); } }
+        LineEdit { placeholder-text: "To (empty = same day)"; text <=> to; accepted => { refresh(); } }
+        Button { text: "Show"; clicked => { refresh(); } }
+      }
     }
-    Text { text: range; }
-    HorizontalLayout { spacing: 8px;
-      Card { label: "Left clicks"; value: left; } Card { label: "Right clicks"; value: right; }
-      Card { label: "Scroll"; value: scroll; } Card { label: "Key presses"; value: keys; }
-      Card { label: "PC on"; value: on-time; } }
-    HorizontalLayout { spacing: 16px;
+    HorizontalLayout { spacing: 10px;
+      Rectangle { width: 210px; height: 118px; border-radius: 14px; background: T.accent;
+        Image { x: 16px; y: 15px; width: 22px; height: 22px; source: @image-url("icons/monitor.svg"); colorize: T.on-accent; }
+        Label { x: 16px; y: 48px; text: on-time; font-size: 30px; font-weight: 700; color: T.on-accent; }
+        Label { x: 16px; y: 88px; text: "PC on time"; color: T.on-accent; }
+      }
+      Stat { label: "Left clicks"; target: left; icon: @image-url("icons/mouse-pointer-click.svg"); }
+      Stat { label: "Right clicks"; target: right; icon: @image-url("icons/mouse.svg"); }
+      Stat { label: "Scroll notches"; target: scroll; icon: @image-url("icons/arrow-up-down.svg"); }
+      Stat { label: "Key presses"; target: keys; icon: @image-url("icons/keyboard.svg"); }
+    }
+    HorizontalLayout { spacing: 12px;
       Table { title: "Apps"; rows: apps; }
-      Table { title: "Days (PC on, clicks, keys)"; rows: days; } }
+      Table { title: "Days (on time, clicks, keys)"; rows: days; }
+    }
   }
 }

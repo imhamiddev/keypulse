@@ -4,7 +4,7 @@ mod update;
 mod win;
 use chrono::{Datelike, Duration, Local, NaiveDate, Timelike};
 use serde::{Deserialize, Serialize};
-use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::{cell::RefCell, collections::BTreeMap, path::PathBuf, rc::Rc, sync::atomic::Ordering::Relaxed};
 use tray_icon::{menu::{Menu, MenuEvent, MenuItem}, Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 slint::include_modules!();
@@ -14,7 +14,7 @@ slint::include_modules!();
 struct Day { left: u64, right: u64, wheel: u64, keys: u64, on: u64, apps: BTreeMap<String, u64> }
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
-struct Store { days: BTreeMap<NaiveDate, Day>, awake: u64, jalali: bool }
+struct Store { days: BTreeMap<NaiveDate, Day>, awake: u64 }
 
 impl Store {
     fn load(path: &PathBuf) -> Self {
@@ -50,12 +50,17 @@ impl Store {
     }
 }
 fn time(s: u64) -> String { format!("{}h {:02}m", s / 3600, s % 3600 / 60) }
-fn rows(v: Vec<(String, String)>) -> ModelRc<Row> {
-    let v: Vec<Row> = v.into_iter().map(|(n, x)| Row { name: n.into(), value: x.into() }).collect();
-    ModelRc::new(VecModel::from(v))
+type Rows = Rc<VecModel<Row>>;
+/// Updates rows in place so hover state and bar animations survive the refresh.
+fn sync(model: &Rows, v: Vec<(String, String, u64)>) {
+    let max = v.iter().map(|x| x.2).max().unwrap_or(0).max(1) as f32;
+    let v: Vec<Row> = v.into_iter().map(|(n, x, s)| Row { name: n.into(), value: x.into(), share: s as f32 / max }).collect();
+    if model.row_count() != v.len() { return model.set_vec(v); }
+    for (i, r) in v.into_iter().enumerate() {
+        if model.row_data(i).as_ref() != Some(&r) { model.set_row_data(i, r); }
+    }
 }
-fn show(ui: &App, store: &Store) {
-    let j = ui.get_calendar() == 1;
+fn show(ui: &App, store: &Store, app_rows: &Rows, day_rows: &Rows) {
     let today = Local::now().date_naive();
     let back = |n| today - Duration::days(n);
     let range = match ui.get_period() {
@@ -64,13 +69,13 @@ fn show(ui: &App, store: &Store) {
             let start = back(((today.weekday().num_days_from_sunday() + 1) % 7) as i64 + 7);
             Some((start, start + Duration::days(6)))
         }
-        2 => Some(cal::last_month(today, j)),
+        2 => Some(cal::last_month(today)),
         3 => Some((back(89), today)),
         4 => Some((back(364), today)),
         _ => {
-            let from = cal::parse(&ui.get_from(), j);
+            let from = cal::parse(&ui.get_from());
             let to: SharedString = ui.get_to();
-            let to = if to.trim().is_empty() { from } else { cal::parse(&to, j) };
+            let to = if to.trim().is_empty() { from } else { cal::parse(&to) };
             from.zip(to).filter(|(a, b)| a <= b)
         }
     };
@@ -80,21 +85,21 @@ fn show(ui: &App, store: &Store) {
         for (date, d) in store.days.range(a..=b).rev() {
             total.left += d.left; total.right += d.right; total.wheel += d.wheel; total.keys += d.keys; total.on += d.on;
             for (n, s) in &d.apps { *total.apps.entry(n.clone()).or_default() += s; }
-            list.push((cal::format(*date, j), format!("{} · {} · {}", time(d.on), d.left + d.right, d.keys)));
+            list.push((cal::format(*date), format!("{} · {} · {}", time(d.on), d.left + d.right, d.keys), d.on));
         }
-        ui.set_range(format!("{}  to  {}", cal::format(a, j), cal::format(b, j)).into());
+        ui.set_range(if a == b { cal::format(a) } else { format!("{}  to  {}", cal::format(a), cal::format(b)) }.into());
     } else {
-        ui.set_range("Enter a valid date (YYYY-MM-DD) in the selected calendar.".into());
+        ui.set_range("Enter a valid date, e.g. 1405-10-01".into());
     }
-    ui.set_left(total.left.to_string().into());
-    ui.set_right(total.right.to_string().into());
-    ui.set_scroll((total.wheel / 120).to_string().into());
-    ui.set_keys(total.keys.to_string().into());
+    ui.set_left(total.left as i32);
+    ui.set_right(total.right as i32);
+    ui.set_scroll((total.wheel / 120) as i32);
+    ui.set_keys(total.keys as i32);
     ui.set_on_time(time(total.on).into());
     let mut apps: Vec<_> = total.apps.into_iter().collect();
     apps.sort_by(|a, b| b.1.cmp(&a.1));
-    ui.set_apps(rows(apps.into_iter().map(|(n, s)| (n, time(s))).collect()));
-    ui.set_days(rows(list));
+    sync(app_rows, apps.into_iter().map(|(n, s)| (n, time(s), s)).collect());
+    sync(day_rows, list);
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -104,7 +109,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = dir.join("data.json");
     let store = Rc::new(RefCell::new(Store::load(&path)));
     let ui = App::new()?;
-    ui.set_calendar(store.borrow().jalali as i32);
+    let (app_rows, day_rows) = (Rows::default(), Rows::default());
+    ui.set_apps(ModelRc::from(app_rows.clone()));
+    ui.set_days(ModelRc::from(day_rows.clone()));
+    win::drop_raw_input();
     win::start_hooks();
     ui.set_version(update::VERSION.into());
     let (tx, rx) = std::sync::mpsc::channel();
@@ -119,10 +127,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let (weak, s) = (ui.as_weak(), store.clone());
-    ui.on_refresh(move || if let Some(ui) = weak.upgrade() {
-        s.borrow_mut().jalali = ui.get_calendar() == 1;
-        show(&ui, &s.borrow());
-    });
+    let (a, d) = (app_rows.clone(), day_rows.clone());
+    ui.on_refresh(move || if let Some(ui) = weak.upgrade() { show(&ui, &s.borrow(), &a, &d); });
 
     let open = MenuItem::new("Open KeyPulse", true, None);
     let quit = MenuItem::new("Exit", true, None);
@@ -137,6 +143,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_tooltip("KeyPulse").with_icon(Icon::from_rgba(rgba, 32, 32)?).build()?;
 
     let timer = Timer::default();
+    let (a, d) = (app_rows.clone(), day_rows.clone());
     let (weak, s, p, mut n) = (ui.as_weak(), store.clone(), path.clone(), 0u32);
     timer.start(TimerMode::Repeated, std::time::Duration::from_millis(250), move || {
         let Some(ui) = weak.upgrade() else { return };
@@ -168,16 +175,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         if wanted { let _ = ui.show(); ui.window().set_minimized(false); }
+        win::drop_raw_input();
         n += 1;
         if n % 4 == 0 {
             s.borrow_mut().tick();
-            if ui.window().is_visible() { show(&ui, &s.borrow()); }
+            if ui.window().is_visible() { show(&ui, &s.borrow(), &a, &d); }
         }
         if n % 40 == 0 { s.borrow().save(&p); }
     });
 
     store.borrow_mut().tick();
-    show(&ui, &store.borrow());
+    show(&ui, &store.borrow(), &app_rows, &day_rows);
     if !std::env::args().any(|a| a == "--background") { ui.show()?; }
     slint::run_event_loop_until_quit()?;
     store.borrow_mut().tick();

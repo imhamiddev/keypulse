@@ -1,5 +1,5 @@
 name: build
-on: { push: { branches: [main] } }
+on: { push: { branches: [main, dev] } }
 permissions: { contents: write }
 jobs:
   windows:
@@ -21,6 +21,11 @@ jobs:
       - name: No Visual C++ runtime needed
         shell: pwsh
         run: if (Select-String -Path target\release\keypulse.exe -Pattern 'VCRUNTIME140' -Quiet) { Write-Host "::error::exe still needs VCRUNTIME140.dll"; exit 1 }
+      - name: Smoke test with screenshots
+        if: github.ref_name == 'dev'
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: ./tools/smoke.ps1
       - name: Installer
         shell: pwsh
         run: |
@@ -29,5 +34,6 @@ jobs:
           & $iscc "/DVersion=0.1.${{ github.run_number }}" installer\keypulse.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Release
+        if: github.ref_name == 'main'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release create v0.1.${{ github.run_number }} out/KeyPulse-Setup.exe --title "KeyPulse 0.1.${{ github.run_number }}" --generate-notes
