@@ -1,17 +1,26 @@
-import { LineEdit, Button, ListView, Palette } from "std-widgets.slint";
+import { LineEdit, ListView, Palette } from "std-widgets.slint";
 import "fonts/Inter-Regular.ttf";
 import "fonts/Inter-SemiBold.ttf";
 import "fonts/Inter-Bold.ttf";
 export struct Row { name: string, value: string, share: float }
 global T {
   out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
-  out property <color> bg: dark ? #14151c : #f2f3f8;
-  out property <color> card: dark ? #1e202a : #ffffff;
-  out property <color> line: dark ? #2e3140 : #e2e4ee;
-  out property <color> text: dark ? #f1f2f8 : #171a2b;
-  out property <color> muted: dark ? #9ba0b8 : #62677e;
-  out property <color> accent: dark ? #8f92ff : #4b4fd1;
-  out property <color> on-accent: dark ? #14151c : #ffffff;
+  out property <color> bg: dark ? #120506 : #fff6f0;
+  out property <color> card: dark ? #1f0b0b : #ffffff;
+  out property <color> line: dark ? #42201a : #f1dcd0;
+  out property <color> text: dark ? #fff3e8 : #2b0d0a;
+  out property <color> muted: dark ? #c6a496 : #875a4f;
+  out property <color> accent: dark ? #ff7a1a : #cf2a10;
+  out property <color> on-accent: dark ? #ffffff : #ffffff;
+}
+component GButton inherits Rectangle {
+  in property <string> text; in property <bool> enabled: true; callback clicked();
+  width: label.preferred-width + 36px; height: 32px; border-radius: 9px; opacity: enabled ? 1 : 0.6;
+  background: @linear-gradient(100deg, #d60a1c 0%, #f04a08 100%);
+  ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+  Rectangle { border-radius: 9px; background: white; opacity: ta.pressed ? 0.05 : ta.has-hover ? 0.18 : 0;
+    animate opacity { duration: 150ms; } }
+  label := Text { text: root.text; color: white; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; }
 }
 component Label inherits Text { color: T.text; font-size: 13px; vertical-alignment: center; }
 component Panel inherits Rectangle { background: T.card; border-radius: 14px; border-width: 1px; border-color: T.line; }
@@ -32,7 +41,7 @@ component Tabs inherits Panel {
   in property <[string]> model; in-out property <int> current; callback changed();
   property <length> w: (self.width - 8px) / model.length;
   height: 40px; border-radius: 11px;
-  Rectangle { x: 4px + current * root.w; y: 4px; width: root.w; height: 32px; border-radius: 8px; background: T.accent;
+  Rectangle { x: 4px + current * root.w; y: 4px; width: root.w; height: 32px; border-radius: 8px; background: @linear-gradient(100deg, #d60a1c 0%, #f04a08 100%);
     animate x { duration: 280ms; easing: ease-in-out; } }
   for name[i] in model: TouchArea {
     x: 4px + i * root.w; width: root.w; mouse-cursor: pointer;
@@ -55,13 +64,13 @@ component Table inherits Panel {
       animate background { duration: 150ms; }
       Label { x: 8px; y: 6px; width: parent.width - val.width - 28px; text: r.name; overflow: elide; }
       val := Label { x: parent.width - self.width - 12px; y: 6px; text: r.value; color: T.muted; }
-      Rectangle { x: 8px; y: 31px; height: 4px; border-radius: 2px; background: T.accent;
+      Rectangle { x: 8px; y: 31px; height: 4px; border-radius: 2px; background: @linear-gradient(90deg, #e90b1c 0%, #ff7a00 60%, #ffc414 100%);
         width: (parent.width - 20px) * r.share; animate width { duration: 500ms; easing: ease-out; } }
     } }
   }
 }
 export component App inherits Window {
-  title: "KeyPulse " + version; preferred-width: 880px; preferred-height: 640px; min-width: 760px; min-height: 560px;
+  title: "KeyPulse " + version; icon: @image-url("logo.png"); preferred-width: 880px; preferred-height: 640px; min-width: 760px; min-height: 560px;
   background: T.bg; default-font-family: "Inter";
   in-out property <int> period; in-out property <string> from; in-out property <string> to;
   in property <string> version; in property <string> update-text; in property <bool> updating;
@@ -75,10 +84,11 @@ export component App inherits Window {
       HorizontalLayout { padding: 7px; padding-left: 14px; spacing: 10px;
         Image { source: @image-url("icons/download.svg"); width: 18px; colorize: T.accent; }
         Label { text: update-text; horizontal-stretch: 1; overflow: elide; }
-        Button { text: updating ? "Updating..." : "Download and install"; enabled: !updating; primary: true; clicked => { install(); } }
+        GButton { text: updating ? "Updating..." : "Download and install"; enabled: !updating; clicked => { install(); } }
       }
     }
-    HorizontalLayout {
+    HorizontalLayout { spacing: 10px;
+      Image { source: @image-url("logo.png"); width: 32px; height: 32px; }
       Label { text: "KeyPulse"; font-size: 22px; font-weight: 700; horizontal-stretch: 1; }
       Label { text: range; color: T.muted; }
     }
@@ -87,11 +97,11 @@ export component App inherits Window {
       HorizontalLayout { spacing: 8px;
         LineEdit { placeholder-text: "From, e.g. 1405-10-01"; text <=> from; accepted => { refresh(); } }
         LineEdit { placeholder-text: "To (empty = same day)"; text <=> to; accepted => { refresh(); } }
-        Button { text: "Show"; clicked => { refresh(); } }
+        GButton { text: "Show"; clicked => { refresh(); } }
       }
     }
     HorizontalLayout { spacing: 10px;
-      Rectangle { width: 210px; height: 118px; border-radius: 14px; background: T.accent;
+      Rectangle { width: 210px; height: 118px; border-radius: 14px; background: @linear-gradient(135deg, #8f0612 0%, #e5200f 55%, #ff7a00 100%);
         Image { x: 16px; y: 15px; width: 22px; height: 22px; source: @image-url("icons/monitor.svg"); colorize: T.on-accent; }
         Label { x: 16px; y: 48px; text: on-time; font-size: 30px; font-weight: 700; color: T.on-accent; }
         Label { x: 16px; y: 88px; text: "PC on time"; color: T.on-accent; }

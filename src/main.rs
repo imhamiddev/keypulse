@@ -134,11 +134,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let quit = MenuItem::new("Exit", true, None);
     let menu = Menu::new();
     menu.append_items(&[&open, &quit])?;
-    let rgba: Vec<u8> = (0..32 * 32).flat_map(|i| {
-        let (x, y) = (i % 32, i / 32);
-        let bar = (x / 6 == 1 && y > 16) || (x / 6 == 2 && y > 6) || (x / 6 == 3 && y > 12);
-        if bar && x % 6 < 4 && y < 27 { [255, 255, 255, 255] } else { [0, 103, 192, 255] }
-    }).collect();
+    let rgba = include_bytes!("../assets/tray.rgba").to_vec();
     let _tray = TrayIconBuilder::new().with_menu(Box::new(menu)).with_menu_on_left_click(false)
         .with_tooltip("KeyPulse").with_icon(Icon::from_rgba(rgba, 32, 32)?).build()?;
 

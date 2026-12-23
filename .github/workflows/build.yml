@@ -25,7 +25,13 @@ jobs:
         if: github.ref_name == 'dev'
         shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: ./tools/smoke.ps1
+        run: |
+          $ErrorActionPreference = 'Continue'
+          pwsh -NoProfile -File tools/smoke.ps1 *>&1 | Tee-Object smoke.txt
+          if ($LASTEXITCODE -ne 0) {
+            $t = (Get-Content smoke.txt -Tail 30 | Out-String).Replace('%','%25').Replace("`r",'').Replace("`n",'%0A')
+            Write-Host "::error::$t"; exit 1
+          }
       - name: Installer
         shell: pwsh
         run: |
