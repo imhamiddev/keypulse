@@ -7,7 +7,7 @@ jobs:
     env: { KEYPULSE_VERSION: "0.1.${{ github.run_number }}" }
     steps:
       - name: Checkout
-        run: git clone --depth 1 "https://github.com/${{ github.repository }}.git" .
+        run: git clone --depth 1 --branch "${{ github.ref_name }}" "https://github.com/${{ github.repository }}.git" .
       - name: Test and build
         shell: pwsh
         run: |
