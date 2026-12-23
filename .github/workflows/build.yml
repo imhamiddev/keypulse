@@ -1,0 +1,29 @@
+name: build
+on: { push: { branches: [main] } }
+permissions: { contents: write }
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        run: git clone --depth 1 "https://github.com/${{ github.repository }}.git" .
+      - name: Test and build
+        shell: pwsh
+        run: |
+          cargo test --release *>&1 | Tee-Object log.txt
+          if ($LASTEXITCODE -eq 0) { cargo build --release *>&1 | Tee-Object log.txt }
+          if ($LASTEXITCODE -ne 0) {
+            $t = (Get-Content log.txt | Select-String -Pattern '^error|panicked' -Context 0,12 | Out-String)
+            Write-Host ("::error::" + $t.Replace('%','%25').Replace("`r",'').Replace("`n",'%0A'))
+            exit 1
+          }
+      - name: Installer
+        shell: pwsh
+        run: |
+          choco upgrade innosetup -y --no-progress
+          $iscc = (Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe","$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1).FullName
+          & $iscc "/DVersion=0.1.${{ github.run_number }}" installer\keypulse.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create v0.1.${{ github.run_number }} out/KeyPulse-Setup.exe --title "KeyPulse 0.1.${{ github.run_number }}" --generate-notes

@@ -1,0 +1,45 @@
+import { ComboBox, LineEdit, Button, ListView, Palette, HorizontalBox, VerticalBox } from "std-widgets.slint";
+export struct Row { name: string, value: string }
+component Card inherits Rectangle {
+  in property <string> label; in property <string> value;
+  background: Palette.alternate-background; border-radius: 8px; height: 72px; horizontal-stretch: 1;
+  VerticalBox { Text { text: label; opacity: 0.7; } Text { text: value; font-size: 20px; font-weight: 700; } }
+}
+component Table inherits VerticalLayout {
+  in property <string> title; in property <[Row]> rows;
+  spacing: 6px; horizontal-stretch: 1;
+  Text { text: title; font-weight: 700; }
+  ListView { for r in rows: HorizontalBox {
+    Text { text: r.name; overflow: elide; horizontal-stretch: 1; }
+    Text { text: r.value; } } }
+}
+export component App inherits Window {
+  title: "KeyPulse"; preferred-width: 760px; preferred-height: 600px; background: Palette.background;
+  in-out property <int> period; in-out property <int> calendar;
+  in-out property <string> from; in-out property <string> to;
+  in property <string> range; in property <string> left; in property <string> right;
+  in property <string> scroll; in property <string> keys; in property <string> on-time;
+  in property <[Row]> apps; in property <[Row]> days;
+  callback refresh();
+  VerticalBox {
+    spacing: 10px;
+    HorizontalBox { padding: 0;
+      ComboBox { model: ["Today","Last week","Last month","Last 90 days","Last 365 days","Custom"];
+        current-index <=> period; selected => { refresh(); } }
+      ComboBox { model: ["Gregorian","Jalali"]; current-index <=> calendar; selected => { refresh(); } }
+    }
+    if period == 5: HorizontalBox { padding: 0;
+      LineEdit { placeholder-text: "From YYYY-MM-DD"; text <=> from; }
+      LineEdit { placeholder-text: "To (empty = same day)"; text <=> to; }
+      Button { text: "Show"; clicked => { refresh(); } }
+    }
+    Text { text: range; }
+    HorizontalLayout { spacing: 8px;
+      Card { label: "Left clicks"; value: left; } Card { label: "Right clicks"; value: right; }
+      Card { label: "Scroll"; value: scroll; } Card { label: "Key presses"; value: keys; }
+      Card { label: "PC on"; value: on-time; } }
+    HorizontalLayout { spacing: 16px;
+      Table { title: "Apps"; rows: apps; }
+      Table { title: "Days (PC on, clicks, keys)"; rows: days; } }
+  }
+}
